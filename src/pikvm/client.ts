@@ -5,7 +5,7 @@
  * All mouse operations use the REST API which is more reliable than WebSocket.
  */
 
-import { Agent, fetch } from 'undici';
+import { Agent, fetch, WebSocket } from 'undici';
 import sharp from 'sharp';
 
 export interface PiKVMConfig {
@@ -87,6 +87,17 @@ export class PiKVMClient {
     scaleY: number;
   } | null = null;
   private calibration: CalibrationState | null = null;
+  // kvmd runs the video streamer (ustreamer) only while some client holds /api/ws with
+  // stream=1, as the web UI does. Without one, /api/streamer reports `streamer: null` and
+  // snapshots fail with 503, so the client holds such a socket while the screen is in use.
+  private streamWs: WebSocket | null = null;
+  private streamOpening: Promise<void> | null = null;
+  private streamOnline = false;
+  private streamIdleTimer: NodeJS.Timeout | null = null;
+  private static readonly STREAM_IDLE_MS = 60_000;
+  private static readonly STREAM_OPEN_TIMEOUT_MS = 10_000;
+  private static readonly STREAM_ONLINE_POLLS = 40;
+  private static readonly STREAM_ONLINE_POLL_MS = 250;
 
   constructor(config: PiKVMConfig) {
     this.config = {
@@ -104,10 +115,93 @@ export class PiKVMClient {
   }
 
   /**
-   * Close any resources (no-op for REST-only client, kept for API compatibility)
+   * Close the stream WebSocket, if open
    */
   close(): void {
-    // No resources to close when using REST API only
+    this.closeStream();
+  }
+
+  private closeStream(): void {
+    if (this.streamIdleTimer) {
+      clearTimeout(this.streamIdleTimer);
+      this.streamIdleTimer = null;
+    }
+    this.streamOnline = false;
+    const ws = this.streamWs;
+    this.streamWs = null;
+    ws?.close();
+  }
+
+  /**
+   * Make sure kvmd's video streamer is running: hold a WebSocket with stream=1 open
+   * (closed again after STREAM_IDLE_MS without screen use) and wait until the streamer
+   * reports an online source. Returns without error if the source stays offline (e.g. no
+   * video signal); the caller's own request then reports that.
+   */
+  private async ensureStream(): Promise<void> {
+    if (this.streamIdleTimer) clearTimeout(this.streamIdleTimer);
+    this.streamIdleTimer = setTimeout(() => this.closeStream(), PiKVMClient.STREAM_IDLE_MS);
+    this.streamIdleTimer.unref();
+
+    if (this.streamWs?.readyState === WebSocket.OPEN && this.streamOnline) return;
+
+    this.streamOpening ??= this.openStream().finally(() => {
+      this.streamOpening = null;
+    });
+    await this.streamOpening;
+  }
+
+  private async openStream(): Promise<void> {
+    if (this.streamWs?.readyState !== WebSocket.OPEN) {
+      const url = new URL('/api/ws?stream=1', this.config.host);
+      url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+      const ws = new WebSocket(url, {
+        headers: {
+          'X-KVMD-User': this.config.username,
+          'X-KVMD-Passwd': this.config.password,
+        },
+        dispatcher: this.dispatcher,
+      });
+      this.streamWs = ws;
+      this.streamOnline = false;
+      ws.addEventListener('close', () => {
+        if (this.streamWs === ws) {
+          this.streamWs = null;
+          this.streamOnline = false;
+        }
+      });
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(
+            () => reject(new Error('PiKVM WebSocket: open timed out')),
+            PiKVMClient.STREAM_OPEN_TIMEOUT_MS,
+          );
+          ws.addEventListener('open', () => { clearTimeout(timer); resolve(); }, { once: true });
+          ws.addEventListener('error', () => {
+            clearTimeout(timer);
+            reject(new Error('PiKVM WebSocket: connection failed'));
+          }, { once: true });
+        });
+      } catch (err) {
+        if (this.streamWs === ws) this.streamWs = null;
+        ws.close();
+        // A failed upgrade carries no HTTP status; a REST call reports e.g. a rejected login
+        await this.request('GET', '/auth/check');
+        throw err;
+      }
+    }
+
+    // ustreamer usually reports the source online within about a second
+    for (let i = 0; i < PiKVMClient.STREAM_ONLINE_POLLS; i++) {
+      const state = await this.request<{ result?: { streamer?: { source?: { online?: boolean } } | null } }>(
+        'GET', '/streamer',
+      );
+      if (state?.result?.streamer?.source?.online) {
+        this.streamOnline = true;
+        return;
+      }
+      await new Promise((r) => setTimeout(r, PiKVMClient.STREAM_ONLINE_POLL_MS));
+    }
   }
 
   /**
@@ -194,6 +288,7 @@ export class PiKVMClient {
     }
 
     const path = `/streamer/snapshot${params.toString() ? '?' + params : ''}`;
+    await this.ensureStream();
     const arrayBuffer = await this.request<ArrayBuffer>('GET', path);
     const buffer = Buffer.from(arrayBuffer);
 
@@ -245,6 +340,7 @@ export class PiKVMClient {
       };
     }
 
+    await this.ensureStream();
     const response = await this.request<StreamerResponse>('GET', '/streamer');
 
     // Defensive null checks for nested API response structure
