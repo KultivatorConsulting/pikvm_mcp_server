@@ -14,6 +14,8 @@ None.
 
 Call `pikvm_get_resolution` to determine the screen size and confirm the connection is working.
 
+If it fails because the PiKVM rejected the credentials and the PiKVM has two-factor authentication (2FA) enabled, ask the user for the current 6-digit code from their authenticator app, call `pikvm_login` with it, then retry. Never guess or reuse a code.
+
 ### Step 2 — Take Initial Screenshot
 
 Call `pikvm_screenshot` to see the current state of the remote machine. This confirms video capture is working and shows you what's on screen.
