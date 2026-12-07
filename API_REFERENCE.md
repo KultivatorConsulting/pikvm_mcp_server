@@ -253,6 +253,12 @@ GET /api/streamer
 
 Returns current video streamer state.
 
+kvmd starts the streamer (ustreamer) on demand: only while at least one client holds
+`/api/ws?stream=1` open, as the web UI does. With no such client, `result.streamer` is
+`null` and `GET /api/streamer/snapshot` returns 503. Open the WebSocket (same auth headers
+as the REST calls) and wait until `result.streamer.source.online` is `true` before taking a
+snapshot.
+
 ### Take Screenshot
 
 ```
