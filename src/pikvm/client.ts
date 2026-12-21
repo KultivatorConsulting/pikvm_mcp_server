@@ -94,7 +94,6 @@ export class PiKVMClient {
   // snapshots fail with 503, so the client holds such a socket while the screen is in use.
   private streamWs: WebSocket | null = null;
   private streamOpening: Promise<void> | null = null;
-  private streamOnline = false;
   private streamIdleTimer: NodeJS.Timeout | null = null;
   private static readonly STREAM_IDLE_MS = 60_000;
   private static readonly STREAM_OPEN_TIMEOUT_MS = 10_000;
@@ -133,7 +132,6 @@ export class PiKVMClient {
       clearTimeout(this.streamIdleTimer);
       this.streamIdleTimer = null;
     }
-    this.streamOnline = false;
     const ws = this.streamWs;
     this.streamWs = null;
     ws?.close();
@@ -142,15 +140,13 @@ export class PiKVMClient {
   /**
    * Make sure kvmd's video streamer is running: hold a WebSocket with stream=1 open
    * (closed again after STREAM_IDLE_MS without screen use) and wait until the streamer
-   * reports an online source. Returns without error if the source stays offline (e.g. no
-   * video signal); the caller's own request then reports that.
+   * reports an online source. The source is checked on every call, because the target can
+   * turn its video output off while the socket is open.
    */
   private async ensureStream(): Promise<void> {
     if (this.streamIdleTimer) clearTimeout(this.streamIdleTimer);
     this.streamIdleTimer = setTimeout(() => this.closeStream(), PiKVMClient.STREAM_IDLE_MS);
     this.streamIdleTimer.unref();
-
-    if (this.streamWs?.readyState === WebSocket.OPEN && this.streamOnline) return;
 
     this.streamOpening ??= this.openStream().finally(() => {
       this.streamOpening = null;
@@ -167,12 +163,8 @@ export class PiKVMClient {
         dispatcher: this.dispatcher,
       });
       this.streamWs = ws;
-      this.streamOnline = false;
       ws.addEventListener('close', () => {
-        if (this.streamWs === ws) {
-          this.streamWs = null;
-          this.streamOnline = false;
-        }
+        if (this.streamWs === ws) this.streamWs = null;
       });
       try {
         await new Promise<void>((resolve, reject) => {
@@ -195,17 +187,21 @@ export class PiKVMClient {
       }
     }
 
-    // ustreamer usually reports the source online within about a second
+    // ustreamer usually reports the source online within about a second. Until then, or with
+    // no video signal, it reports a placeholder resolution, so don't let callers go on.
+    let streamerStarted = false;
     for (let i = 0; i < PiKVMClient.STREAM_ONLINE_POLLS; i++) {
       const state = await this.request<{ result?: { streamer?: { source?: { online?: boolean } } | null } }>(
         'GET', '/streamer',
       );
-      if (state?.result?.streamer?.source?.online) {
-        this.streamOnline = true;
-        return;
-      }
+      const streamer = state?.result?.streamer;
+      if (streamer?.source?.online) return;
+      if (streamer) streamerStarted = true;
       await new Promise((r) => setTimeout(r, PiKVMClient.STREAM_ONLINE_POLL_MS));
     }
+    throw new Error(streamerStarted
+      ? 'PiKVM has no video signal (target off or asleep?)'
+      : 'PiKVM did not start its video streamer');
   }
 
   /**
