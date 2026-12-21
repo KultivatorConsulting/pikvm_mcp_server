@@ -126,6 +126,7 @@ Implementation: `src/prompts/` (types.ts, tool-guides.ts, workflows.ts, skill-to
 - The `/api/hid/print` endpoint is the best way to type text - it handles keymap conversion
 - Mouse coordinates are absolute (0-based, screen resolution dependent)
 - Some operations may need delays between them for the target system to process
+- kvmd runs the video streamer only while a client holds `/api/ws?stream=1` (the web UI does). The client opens one before screenshots and resolution reads and closes it after 60 s without screen use; otherwise snapshots fail with 503 whenever the web UI isn't open. If the source isn't online within 10 s, they fail with "PiKVM has no video signal"
 - **2FA**: with two-factor authentication enabled, kvmd expects the current TOTP code appended to the password, so the configured password alone gets 403. `pikvm_login` sends password + code to `/api/auth/login` once and the client then authenticates with the `auth_token` cookie. The code must come from the user; the server never stores the TOTP secret. It never calls `/api/auth/logout`, which would end all of the user's sessions, including their web UI login
 - **Calibration**: Mouse coordinates often need calibration at different resolutions. The calibration workflow is: call `pikvm_calibrate` to move cursor to center, take a screenshot to verify actual position, then call `pikvm_set_calibration` with correction factors. Calibration is automatically invalidated when resolution changes.
 

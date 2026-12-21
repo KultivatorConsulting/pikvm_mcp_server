@@ -5,7 +5,7 @@
  * All mouse operations use the REST API which is more reliable than WebSocket.
  */
 
-import { Agent, fetch } from 'undici';
+import { Agent, fetch, WebSocket } from 'undici';
 import sharp from 'sharp';
 
 export interface PiKVMConfig {
@@ -89,6 +89,16 @@ export class PiKVMClient {
     scaleY: number;
   } | null = null;
   private calibration: CalibrationState | null = null;
+  // kvmd runs the video streamer (ustreamer) only while some client holds /api/ws with
+  // stream=1, as the web UI does. Without one, /api/streamer reports `streamer: null` and
+  // snapshots fail with 503, so the client holds such a socket while the screen is in use.
+  private streamWs: WebSocket | null = null;
+  private streamOpening: Promise<void> | null = null;
+  private streamIdleTimer: NodeJS.Timeout | null = null;
+  private static readonly STREAM_IDLE_MS = 60_000;
+  private static readonly STREAM_OPEN_TIMEOUT_MS = 10_000;
+  private static readonly STREAM_ONLINE_POLLS = 40;
+  private static readonly STREAM_ONLINE_POLL_MS = 250;
   // Session token from /api/auth/login. With 2FA enabled, kvmd expects the current TOTP
   // code appended to the password, so the static header credentials stop working; the
   // user supplies a code once and the token authenticates every request after that.
@@ -111,10 +121,87 @@ export class PiKVMClient {
   }
 
   /**
-   * Close any resources (no-op for REST-only client, kept for API compatibility)
+   * Close the stream WebSocket, if open
    */
   close(): void {
-    // No resources to close when using REST API only
+    this.closeStream();
+  }
+
+  private closeStream(): void {
+    if (this.streamIdleTimer) {
+      clearTimeout(this.streamIdleTimer);
+      this.streamIdleTimer = null;
+    }
+    const ws = this.streamWs;
+    this.streamWs = null;
+    ws?.close();
+  }
+
+  /**
+   * Make sure kvmd's video streamer is running: hold a WebSocket with stream=1 open
+   * (closed again after STREAM_IDLE_MS without screen use) and wait until the streamer
+   * reports an online source. The source is checked on every call, because the target can
+   * turn its video output off while the socket is open.
+   */
+  private async ensureStream(): Promise<void> {
+    if (this.streamIdleTimer) clearTimeout(this.streamIdleTimer);
+    this.streamIdleTimer = setTimeout(() => this.closeStream(), PiKVMClient.STREAM_IDLE_MS);
+    this.streamIdleTimer.unref();
+
+    this.streamOpening ??= this.openStream().finally(() => {
+      this.streamOpening = null;
+    });
+    await this.streamOpening;
+  }
+
+  private async openStream(): Promise<void> {
+    if (this.streamWs?.readyState !== WebSocket.OPEN) {
+      const url = new URL('/api/ws?stream=1', this.config.host);
+      url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+      const ws = new WebSocket(url, {
+        headers: this.authHeaders(),
+        dispatcher: this.dispatcher,
+      });
+      this.streamWs = ws;
+      ws.addEventListener('close', () => {
+        if (this.streamWs === ws) this.streamWs = null;
+      });
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(
+            () => reject(new Error('PiKVM WebSocket: open timed out')),
+            PiKVMClient.STREAM_OPEN_TIMEOUT_MS,
+          );
+          ws.addEventListener('open', () => { clearTimeout(timer); resolve(); }, { once: true });
+          ws.addEventListener('error', () => {
+            clearTimeout(timer);
+            reject(new Error('PiKVM WebSocket: connection failed'));
+          }, { once: true });
+        });
+      } catch (err) {
+        if (this.streamWs === ws) this.streamWs = null;
+        ws.close();
+        // A failed upgrade carries no HTTP status; a REST call reports e.g. a rejected login
+        await this.request('GET', '/auth/check');
+        throw err;
+      }
+    }
+
+    // ustreamer usually reports the source online within about a second. Until then, or with
+    // no video signal, it reports a placeholder resolution, so don't let callers go on.
+    let streamerStarted = false;
+    for (let i = 0; i < PiKVMClient.STREAM_ONLINE_POLLS; i++) {
+      const state = await this.request<{ result?: { streamer?: { source?: { online?: boolean } } | null } }>(
+        'GET', '/streamer',
+      );
+      const streamer = state?.result?.streamer;
+      if (streamer?.source?.online) return;
+      if (streamer) streamerStarted = true;
+      await new Promise((r) => setTimeout(r, PiKVMClient.STREAM_ONLINE_POLL_MS));
+    }
+    throw new Error(streamerStarted
+      ? 'PiKVM has no video signal (target off or asleep?)'
+      : 'PiKVM did not start its video streamer');
   }
 
   /**
@@ -169,6 +256,7 @@ export class PiKVMClient {
       throw new Error('PiKVM accepted the login but returned no auth_token cookie (is authentication disabled?)');
     }
     this.authToken = token;
+    this.closeStream(); // reopened with the new session on next use
   }
 
   /**
@@ -206,6 +294,7 @@ export class PiKVMClient {
       await response.text();
       const hadSession = this.authToken !== null;
       this.authToken = null;
+      this.closeStream();
       throw new Error(hadSession
         ? `PiKVM session expired (HTTP ${response.status}). Ask the user for a current 2FA code and call pikvm_login again.`
         : `PiKVM rejected the credentials (HTTP ${response.status}). If 2FA is enabled on the PiKVM, ask the user for a current 2FA code and call pikvm_login.`);
@@ -262,6 +351,7 @@ export class PiKVMClient {
     }
 
     const path = `/streamer/snapshot${params.toString() ? '?' + params : ''}`;
+    await this.ensureStream();
     const arrayBuffer = await this.request<ArrayBuffer>('GET', path);
     const buffer = Buffer.from(arrayBuffer);
 
@@ -313,6 +403,7 @@ export class PiKVMClient {
       };
     }
 
+    await this.ensureStream();
     const response = await this.request<StreamerResponse>('GET', '/streamer');
 
     // Defensive null checks for nested API response structure
