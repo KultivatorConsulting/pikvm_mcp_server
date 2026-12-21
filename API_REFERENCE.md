@@ -48,8 +48,27 @@ curl -k -b cookies.txt https://<pikvm-ip>/api/info
 | Endpoint | Method | Description |
 |----------|--------|-------------|
 | `/api/auth/check` | GET | Check if authenticated (200 = yes, 401/403 = no) |
-| `/api/auth/login` | POST | Login with `user` and `passwd` form data |
-| `/api/auth/logout` | POST | Invalidate current session |
+| `/api/auth/login` | POST | Login with `user` and `passwd` form data (optional `expire`: session lifetime in seconds); sets the `auth_token` cookie |
+| `/api/auth/logout` | POST | Ends **every** session of the cookie's user, including their web UI login |
+
+Status codes: 401 when a request carries no credentials, 403 when they are wrong or the
+session token is unknown or expired.
+
+### Two-Factor Authentication (TOTP)
+
+With 2FA enabled (`kvmd-totp init`), every password check expects the current 6-digit TOTP
+code appended to the password, with no separator: `passwd=yourpassword123456`. This
+applies to the `X-KVMD-Passwd` header and Basic auth too, so a fixed password stops
+working. Log in once with password + code and use the `auth_token` cookie afterwards:
+
+```bash
+curl -k -c cookies.txt -X POST \
+  --data "user=admin" \
+  --data "passwd=yourpassword123456" \
+  https://<pikvm-ip>/api/auth/login
+```
+
+The cookie also authenticates the `/api/ws` WebSocket.
 
 ---
 

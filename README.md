@@ -76,6 +76,12 @@ PIKVM_VERIFY_SSL=false
 PIKVM_DEFAULT_KEYMAP=en-us
 ```
 
+### Two-factor authentication
+
+If 2FA is enabled on the PiKVM (`kvmd-totp init`), the password alone is rejected. Keep `PIKVM_PASSWORD` set to the plain password; at the start of a session the agent asks you for the current code from your authenticator app and calls `pikvm_login`. The server never stores the TOTP secret, so each new session needs a fresh code from you.
+
+The session lasts until the server stops or kvmd restarts. To end it sooner, set `PIKVM_SESSION_EXPIRE` to a lifetime in seconds (default `0` leaves it to kvmd's own limit). The server doesn't log out on exit, because kvmd's logout would also end your web UI session.
+
 ## Usage with Claude Code
 
 > **Requires Node.js 18+.** This server uses ES modules. If `node --version` shows an older version, replace `"command": "node"` with the full path to a compatible binary (e.g. `"/usr/local/bin/node"` or your nvm path like `"~/.nvm/versions/node/v22.x.x/bin/node"`). This is common when nvm's default alias points to an older version.
@@ -133,6 +139,9 @@ Or if using the .env file:
 - **`pikvm_set_calibration`** - Apply correction factors calculated from calibration (required: factorX, factorY)
 - **`pikvm_get_calibration`** - Get current calibration state
 - **`pikvm_clear_calibration`** - Reset to uncalibrated mode
+
+### Session
+- **`pikvm_login`** - Log in with a 2FA code from the user, for a PiKVM with two-factor authentication enabled (required: code)
 
 ## Skills (Prompts & Skill Tools)
 

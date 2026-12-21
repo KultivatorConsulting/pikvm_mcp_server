@@ -121,6 +121,20 @@ const VALID_KEY_STATES = ['press', 'release', 'click'] as const;
 // Define available tools
 const tools: Tool[] = [
   {
+    name: 'pikvm_login',
+    description: 'Log in to a PiKVM that has two-factor authentication (2FA) enabled. Only needed when another tool reports that the PiKVM rejected the credentials or that the session expired. Ask the user for the current 6-digit code from their authenticator app; never guess, reuse or generate a code. The session then lasts until this server stops, kvmd restarts or the session expires.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        code: {
+          type: 'string',
+          description: 'Current 6-digit TOTP code, exactly as the user gave it',
+        },
+      },
+      required: ['code'],
+    },
+  },
+  {
     name: 'pikvm_screenshot',
     description: 'Capture a screenshot from the PiKVM video stream. Returns the current screen as a JPEG image.',
     inputSchema: {
@@ -428,6 +442,13 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     }
 
     switch (name) {
+      case 'pikvm_login': {
+        await pikvm.login(requireString(args.code, 'code').trim());
+        return {
+          content: [{ type: 'text', text: 'Logged in to PiKVM. The session lasts until this server stops, kvmd restarts or the session expires.' }],
+        };
+      }
+
       case 'pikvm_screenshot': {
         const result = await pikvm.screenshot({
           maxWidth: validateNumber(args.maxWidth, 1, 10000),
@@ -739,7 +760,7 @@ async function main() {
   // Verify connection on startup
   const authOk = await pikvm.checkAuth();
   if (!authOk) {
-    console.error('Warning: Could not authenticate with PiKVM. Check credentials.');
+    console.error('Warning: Could not authenticate with PiKVM. Check credentials; if 2FA is enabled, log in with pikvm_login.');
   }
 
   const transport = new StdioServerTransport();

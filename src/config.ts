@@ -23,6 +23,7 @@ export interface Config {
     password: string;
     verifySsl: boolean;
     defaultKeymap: string;
+    sessionExpire: number;
   };
   calibration: {
     rounds: number;
@@ -42,6 +43,11 @@ export function loadConfig(): Config {
     throw new Error('PIKVM_PASSWORD environment variable is required');
   }
 
+  const sessionExpire = Number(process.env.PIKVM_SESSION_EXPIRE || '0');
+  if (!Number.isInteger(sessionExpire) || sessionExpire < 0) {
+    throw new Error('PIKVM_SESSION_EXPIRE must be a whole number of seconds (0 = kvmd default)');
+  }
+
   return {
     pikvm: {
       host,
@@ -49,6 +55,7 @@ export function loadConfig(): Config {
       password,
       verifySsl: process.env.PIKVM_VERIFY_SSL === 'true',
       defaultKeymap: process.env.PIKVM_DEFAULT_KEYMAP || 'en-us',
+      sessionExpire,
     },
     calibration: {
       rounds: parseInt(process.env.PIKVM_CALIBRATION_ROUNDS || '5', 10),
