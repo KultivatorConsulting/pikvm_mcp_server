@@ -18,11 +18,12 @@ Thanks for your interest. This server gives an MCP client keyboard, mouse and sc
    npm ci              # install exact dependency versions from package-lock.json
    npm run typecheck   # tsc --noEmit
    npm run build       # compiles src/ to dist/
+   npm test            # unit tests in test/ (node:test, no device needed)
    ```
 
    `npm run dev` runs the server from source with `tsx watch`. To try it against a PiKVM, copy `.env.example` to `.env` and fill in your own device's details. Never commit `.env`; it's gitignored.
 
-   There's no automated test suite yet, so test changes to the tools by hand against a real PiKVM and say in the PR what you checked. If you add tests, add an `npm test` script for them.
+   The unit tests cover logic that doesn't need hardware. Add tests in `test/` for new logic like that. Changes to the tools themselves still need testing by hand against a real PiKVM, so say in the PR what you checked.
 4. If you add or change a tool or skill, keep these in sync:
    - the tool definition in `src/index.ts`, or the prompt in `src/prompts/`
    - the matching guide in `docs/skills/`

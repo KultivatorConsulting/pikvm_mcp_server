@@ -30,6 +30,7 @@ pikvm_mcp_server/
 │       ├── skill-tools.ts  # Auto-generated skill_* tools from prompts
 │       └── index.ts    # Barrel export + lookup function
 ├── docs/skills/        # Human-readable skill guides (mirrors prompts)
+├── test/               # Unit tests (node:test via tsx), no device needed
 ├── package.json
 └── tsconfig.json
 ```
@@ -48,6 +49,9 @@ npm run dev
 
 # Type checking
 npm run typecheck
+
+# Unit tests
+npm test
 ```
 
 ## Configuration

@@ -63,13 +63,17 @@ export function detectDisplayAreaFromGray(gray: Buffer, width: number, height: n
   while (left < width && isBlankColumn(gray, width, height, left)) left++;
   if (left === width) return null; // all black: screen off or blanked
 
+  // Column `left` has content, so the right-hand scan stops there at the latest
   let right = 0;
-  while (isBlankColumn(gray, width, height, width - 1 - right)) right++;
+  while (right < width - left && isBlankColumn(gray, width, height, width - 1 - right)) right++;
 
+  // A column can have content while every row is still "blank" (e.g. a thin vertical
+  // line on a dark screen), so the row scans need their own bounds
   let top = 0;
-  while (isBlankRow(gray, width, top)) top++;
+  while (top < height && isBlankRow(gray, width, top)) top++;
+  if (top === height) return null; // no row with content: inconclusive
   let bottom = 0;
-  while (isBlankRow(gray, width, height - 1 - bottom)) bottom++;
+  while (bottom < height - top && isBlankRow(gray, width, height - 1 - bottom)) bottom++;
 
   const barX = symmetricBar(left, right);
   const barY = symmetricBar(top, bottom);
