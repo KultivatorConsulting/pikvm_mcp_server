@@ -12,7 +12,7 @@ Thanks for your interest. This server gives an MCP client keyboard, mouse and sc
 
 1. Fork the repo and branch from `main` (`fix/short-description` or `feat/short-description`).
 2. Keep PRs to one purpose. Unrelated cleanups go in a separate PR.
-3. Build and test locally (Node.js 18 or later):
+3. Build and test locally (Node.js 20.9 or later):
 
    ```bash
    npm ci              # install exact dependency versions from package-lock.json
