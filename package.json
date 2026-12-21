@@ -24,10 +24,10 @@
   "author": "",
   "license": "GPL-3.0-only",
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.0.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "dotenv": "^17.2.3",
-    "sharp": "^0.33.0",
-    "undici": "^7.19.1"
+    "sharp": "^0.35.6",
+    "undici": "^7.30.5"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
@@ -35,6 +35,6 @@
     "typescript": "^5.0.0"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=20.9.0"
   }
 }
