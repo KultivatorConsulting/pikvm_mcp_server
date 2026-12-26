@@ -382,7 +382,8 @@ Scroll the mouse wheel vertically or horizontally.
 - A deltaY of **-3 to -5** is a reasonable "scroll up one section" amount; **3 to 5** for scrolling down.
 - Move the cursor over the target area first if the scroll should apply to a specific pane or element.
 - For long pages, use multiple scroll calls with screenshots in between to verify you've reached the desired content.
-- Horizontal scrolling is less commonly supported — verify it works on the target application.`,
+- Horizontal scrolling is less commonly supported — verify it works on the target application.
+- If a single scroll call does nothing (common in Outlook/Teams lists, dropdowns, and some documents that ignore one large wheel delta), use **pikvm_scroll** instead — it emulates a physical wheel by sending several discrete notches (e.g. { "direction": "down", "clicks": 5, "x": 670, "y": 700 }).`,
           },
         },
       ];

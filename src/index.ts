@@ -282,6 +282,37 @@ const tools: Tool[] = [
     },
   },
   {
+    name: 'pikvm_scroll',
+    description:
+      'Scroll a pane/window reliably by emulating a physical mouse wheel: optionally move the cursor over the target first, then send a number of discrete wheel "notches". Prefer this over pikvm_mouse_scroll for apps that ignore a single large wheel delta (Outlook/Teams lists, dropdowns, long documents).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        direction: {
+          type: 'string',
+          enum: ['up', 'down', 'left', 'right'],
+          description: 'Scroll direction (default: down)',
+        },
+        clicks: {
+          type: 'number',
+          description: 'Number of wheel notches to send (default: 3). Larger = scroll further.',
+        },
+        amount: {
+          type: 'number',
+          description: 'Wheel delta magnitude per notch (default: 1). Raise if a single notch moves too little.',
+        },
+        x: {
+          type: 'number',
+          description: 'X pixel coordinate to move the cursor to before scrolling (optional; pairs with y)',
+        },
+        y: {
+          type: 'number',
+          description: 'Y pixel coordinate to move the cursor to before scrolling (optional; pairs with x)',
+        },
+      },
+    },
+  },
+  {
     name: 'pikvm_calibrate',
     description: 'Start mouse coordinate calibration. Moves cursor to screen center and returns expected position. Take a screenshot after calling this to visually verify actual cursor position, then call pikvm_set_calibration with calculated factors.',
     inputSchema: {
@@ -593,6 +624,42 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             {
               type: 'text',
               text: `Scrolled (${deltaX}, ${deltaY})`,
+            },
+          ],
+        };
+      }
+
+      case 'pikvm_scroll': {
+        const direction = validateEnum(args.direction, ['up', 'down', 'left', 'right'], 'down');
+        const clicks = Math.max(1, Math.round(validateNumber(args.clicks) ?? 3));
+        const amount = Math.max(1, Math.round(validateNumber(args.amount) ?? 1));
+        const px = validateNumber(args.x);
+        const py = validateNumber(args.y);
+
+        // Move the cursor over the target pane first, so the wheel applies there.
+        if (px !== undefined && py !== undefined) {
+          await pikvm.mouseMove(Math.round(px), Math.round(py));
+        }
+
+        let dx = 0;
+        let dy = 0;
+        if (direction === 'down') dy = amount;
+        else if (direction === 'up') dy = -amount;
+        else if (direction === 'right') dx = amount;
+        else dx = -amount;
+
+        // Emulate a real wheel: discrete notches with a short gap so apps register each one.
+        for (let i = 0; i < clicks; i++) {
+          await pikvm.mouseScroll(dx, dy);
+          await new Promise((resolve) => setTimeout(resolve, 40));
+        }
+
+        const at = px !== undefined && py !== undefined ? ` at (${Math.round(px)}, ${Math.round(py)})` : '';
+        return {
+          content: [
+            {
+              type: 'text',
+              text: `Scrolled ${direction} ${clicks} notch(es)${at}`,
             },
           ],
         };
