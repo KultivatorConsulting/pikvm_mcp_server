@@ -11,10 +11,10 @@ import { fileURLToPath } from 'url';
 
 // Load .env file from project root
 // - quiet: true prevents stdout output that would corrupt MCP protocol
-// - override: true ensures .env values take precedence over any existing env vars
+// - override: false lets env vars set by the MCP client win; .env only fills in what is unset
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const envPath = resolve(__dirname, '..', '.env');
-loadEnv({ path: envPath, quiet: true, override: true });
+loadEnv({ path: envPath, quiet: true, override: false });
 
 export interface Config {
   pikvm: {

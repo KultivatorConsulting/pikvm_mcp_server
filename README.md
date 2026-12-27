@@ -76,6 +76,8 @@ PIKVM_VERIFY_SSL=false
 PIKVM_DEFAULT_KEYMAP=en-us
 ```
 
+Variables already set in the environment, such as the `env` block in your MCP client's config, take precedence over `.env`, which only fills in what is unset. To use more than one PiKVM, add one server entry per device and set the host, username and password in each entry's `env`.
+
 ### Two-factor authentication
 
 If 2FA is enabled on the PiKVM (`kvmd-totp init`), the password alone is rejected. Keep `PIKVM_PASSWORD` set to the plain password; at the start of a session the agent asks you for the current code from your authenticator app and calls `pikvm_login`. The server never stores the TOTP secret, so each new session needs a fresh code from you.
