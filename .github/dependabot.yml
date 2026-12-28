@@ -8,7 +8,7 @@ updates:
       npm-minor-and-patch:
         update-types: [minor, patch]
     ignore:
-      # undici 8 needs Node 22.19+, and we still support Node 20.9.
+      # undici 8 needs Node 22.19+, and we still support Node 20.18.
       - dependency-name: undici
         update-types: ['version-update:semver-major']
       # Bump by hand along with the supported Node versions.
