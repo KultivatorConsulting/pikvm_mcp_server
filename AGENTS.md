@@ -22,10 +22,12 @@ pikvm_mcp_server/
 │   │   ├── client.ts
 │   │   ├── auto-calibrate.ts  # Vision-based auto-calibration (screenshot diffing)
 │   │   ├── display-area.ts    # Black-bar (letterbox/pillarbox) detection
-│   │   └── lock.ts         # Busy lock that blocks other tools during auto-calibration
+│   │   ├── ports.ts    # Multi-port KVM switch support (one PortBackend per kind of switch)
+│   │   ├── errors.ts   # PiKVMApiError
+│   │   └── lock.ts         # Busy lock that blocks other tools during auto-calibration and port switches
 │   └── prompts/        # MCP prompt definitions
 │       ├── types.ts    # PromptDefinition interface
-│       ├── tool-guides.ts  # 9 individual tool guide prompts
+│       ├── tool-guides.ts  # 10 individual tool guide prompts
 │       ├── workflows.ts    # 6 multi-step workflow prompts
 │       ├── skill-tools.ts  # Auto-generated skill_* tools from prompts
 │       └── index.ts    # Barrel export + lookup function
@@ -91,14 +93,18 @@ The server is configured via environment variables or a config file:
 12. **`pikvm_clear_calibration`** - Clear calibration, revert to uncalibrated mode
 13. **`pikvm_auto_calibrate`** - Automatically detect the cursor via screenshot diffing and set calibration factors (preferred over manual calibration)
 
+### Ports
+14. **`pikvm_list_ports`** - List the ports of a multi-port KVM switch behind the PiKVM
+15. **`pikvm_switch_port`** - Switch to another port (a different machine), by id or exact name
+
 ### Session
-14. **`pikvm_login`** - Log in with a 2FA (TOTP) code the user gives; only needed when 2FA is enabled on the PiKVM
+16. **`pikvm_login`** - Log in with a 2FA (TOTP) code the user gives; only needed when 2FA is enabled on the PiKVM
 
 ## MCP Prompts & Skill Tools
 
-The server exposes 15 skills as both MCP prompts (`prompts/list` / `prompts/get`) and read-only `skill_*` tools (`tools/list` / `tools/call`). The skill tools are auto-generated from prompt definitions for marketplace visibility (e.g. LobeHub indexes tools, not prompts).
+The server exposes 16 skills as both MCP prompts (`prompts/list` / `prompts/get`) and read-only `skill_*` tools (`tools/list` / `tools/call`). The skill tools are auto-generated from prompt definitions for marketplace visibility (e.g. LobeHub indexes tools, not prompts).
 
-**Total tools: 29** (14 `pikvm_*` hardware tools + 15 `skill_*` guidance tools)
+**Total tools: 32** (16 `pikvm_*` hardware tools + 16 `skill_*` guidance tools)
 
 ### Tool Guides
 | Prompt | Skill Tool | Covers |
@@ -112,6 +118,7 @@ The server exposes 15 skills as both MCP prompts (`prompts/list` / `prompts/get`
 | `click-element` | `skill_click_element` | pikvm_mouse_click |
 | `scroll-page` | `skill_scroll_page` | pikvm_mouse_scroll |
 | `auto-calibrate` | `skill_auto_calibrate` | pikvm_auto_calibrate |
+| `switch-port` | `skill_switch_port` | pikvm_list_ports, pikvm_switch_port |
 
 ### Workflow Recipes
 | Prompt | Skill Tool | Arguments | Description |
@@ -133,6 +140,7 @@ Implementation: `src/prompts/` (types.ts, tool-guides.ts, workflows.ts, skill-to
 - Some operations may need delays between them for the target system to process
 - kvmd runs the video streamer only while a client holds `/api/ws?stream=1` (the web UI does). The client opens one before screenshots and resolution reads and closes it after 60 s without screen use; otherwise snapshots fail with 503 whenever the web UI isn't open. If the source isn't online within 10 s, they fail with "PiKVM has no video signal"
 - **2FA**: with two-factor authentication enabled, kvmd expects the current TOTP code appended to the password, so the configured password alone gets 403. `pikvm_login` sends password + code to `/api/auth/login` once and the client then authenticates with the `auth_token` cookie. The code must come from the user; the server never stores the TOTP secret. It never calls `/api/auth/logout`, which would end all of the user's sessions, including their web UI login
+- **Port switching**: `src/pikvm/ports.ts` has one `PortBackend` per kind of switch; only the PiKVM Switch (`/api/switch`) exists so far. kvmd's port numbers are a trap: a whole number is a 0-based index, but a `unit.port` decimal is 1-based, so always send the index. kvmd answers ok before switching and even for ports that don't exist, so the result is polled. `active_port` is the port asked for, not proof that the hardware moved, hence the advice to take a screenshot. The video is garbled or black on and off for up to 4 s after a switch, so the tool waits 5 s. A switch clears calibration, resolution, screenshot scale and display area, and holds the busy lock
 - **Black bars**: When the target's output doesn't match the capture resolution (e.g. a 16:10 desktop captured at 1280x720), PiKVM shows it with black bars, but the absolute mouse range spans the target's desktop, not the capture. `src/pikvm/display-area.ts` detects the active area on every full-resolution capture (bars must be symmetric; the narrower side wins so dark content at one edge isn't mistaken for a bar; the remaining area must have a standard aspect ratio, otherwise the previous result is kept). `pixelToNormalized` maps from that area, so screenshot coordinates work as-is. Without this, clicks drift by up to the bar width (~45px seen at 1280x720 with 64px bars) and the scale-only calibration can't correct it. The area resets when resolution changes; if a mouse move happens before any screenshot, the client captures a frame internally (never returned) to detect it.
 - **Snapshot retries**: The streamer returns 503 when snapshots are requested back to back (e.g. during auto-calibration). `requestSnapshot` in `client.ts` retries 503s with backoff (250/500/1000/2000ms); all `/streamer/snapshot` calls go through it.
 - **Calibration**: Mouse coordinates often need calibration at different resolutions. The calibration workflow is: call `pikvm_calibrate` to move cursor to center, take a screenshot to verify actual position, then call `pikvm_set_calibration` with correction factors. Calibration is automatically invalidated when resolution changes.

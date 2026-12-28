@@ -19,6 +19,7 @@ import { loadConfig } from './config.js';
 import { allPrompts, getPromptByName } from './prompts/index.js';
 import { skillTools, isSkillTool, handleSkillToolCall } from './prompts/skill-tools.js';
 import { BusyLock } from './pikvm/lock.js';
+import { describePort } from './pikvm/ports.js';
 import { autoCalibrateWithRetries } from './pikvm/auto-calibrate.js';
 
 // Defer initialization to main() for proper error handling
@@ -374,6 +375,28 @@ const tools: Tool[] = [
       },
     },
   },
+  {
+    name: 'pikvm_list_ports',
+    description: 'List the ports of a multi-port KVM switch behind the PiKVM, with their names, which one is active and whether a machine is connected. Each port is a different machine. Supports the PiKVM Switch.',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+    },
+  },
+  {
+    name: 'pikvm_switch_port',
+    description: 'Switch the PiKVM to another port of its multi-port KVM switch, so that screenshots, keyboard and mouse go to a different machine. This also changes the machine for anyone else using the same PiKVM. Clears mouse calibration. Takes about 5 seconds, so that the video can settle. Take a screenshot afterwards to confirm which machine is active before sending any input.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        port: {
+          type: 'string',
+          description: 'Port id from pikvm_list_ports (e.g. "2", or "1.2" on chained switches), or the exact port name',
+        },
+      },
+      required: ['port'],
+    },
+  },
   ...skillTools,
 ];
 
@@ -428,8 +451,8 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
   const { name, arguments: args = {} } = request.params;
 
-  // Block other tools while auto-calibration is in progress
-  if (lock.isBusy && name !== 'pikvm_auto_calibrate') {
+  // Block other tools while auto-calibration or a port switch is in progress
+  if (lock.isBusy) {
     return {
       content: [{ type: 'text', text: `Error: ${lock.holder} in progress, please wait.` }],
       isError: true,
@@ -701,13 +724,6 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       }
 
       case 'pikvm_auto_calibrate': {
-        if (lock.isBusy) {
-          return {
-            content: [{ type: 'text', text: 'Auto-calibration is already in progress.' }],
-            isError: true,
-          };
-        }
-
         lock.acquire('Auto-calibration');
         try {
           const result = await autoCalibrateWithRetries(pikvm, {
@@ -734,6 +750,34 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
               },
             ],
           };
+        } finally {
+          lock.release();
+        }
+      }
+
+      case 'pikvm_list_ports': {
+        const { label, ports } = await pikvm.listPorts();
+        const link = (on: boolean | undefined) => (on === undefined ? 'unknown' : on ? 'connected' : 'not connected');
+        const lines = ports.map((p) =>
+          `${p.id}: ${p.name || '(no name)'}${p.active ? ' [ACTIVE]' : ''} - video ${link(p.video)}, USB ${link(p.usb)}`);
+        return {
+          content: [{ type: 'text', text: `${label}, ${ports.length} ports:\n${lines.join('\n')}` }],
+        };
+      }
+
+      case 'pikvm_switch_port': {
+        const port = requireString(typeof args.port === 'number' ? String(args.port) : args.port, 'port');
+        // Input sent halfway through a switch could reach the wrong machine
+        lock.acquire('Port switch');
+        try {
+          const { from, to, changed, warning } = await pikvm.switchPort(port);
+          const text = changed
+            ? `Switched ${from ? `from port ${describePort(from)} ` : ''}to port ${describePort(to)}. ` +
+              'Mouse calibration was cleared. Take a screenshot to confirm which machine is active before sending any input.' +
+              (to.video === false ? '\nNo video connection is detected on this port.' : '') +
+              (warning ? `\nWarning: ${warning}` : '')
+            : `Port ${describePort(to)} is already active. Nothing was changed.`;
+          return { content: [{ type: 'text', text }] };
         } finally {
           lock.release();
         }

@@ -8,6 +8,8 @@
 import { Agent, fetch, WebSocket } from 'undici';
 import sharp from 'sharp';
 import { detectDisplayArea, type DisplayArea } from './display-area.js';
+import { PiKVMApiError } from './errors.js';
+import { findPort, PiKVMSwitchBackend, type KvmPort, type PortBackend } from './ports.js';
 
 export interface PiKVMConfig {
   host: string;
@@ -46,16 +48,6 @@ export interface ScreenshotResult {
   scaleY: number;
   /** Region of the capture holding the remote desktop (excludes black bars) */
   displayArea: DisplayArea;
-}
-
-/**
- * Non-2xx response from the PiKVM API
- */
-export class PiKVMApiError extends Error {
-  constructor(public readonly status: number, message: string) {
-    super(message);
-    this.name = 'PiKVMApiError';
-  }
 }
 
 // The streamer answers 503 when a snapshot is requested while it is still
@@ -127,6 +119,10 @@ export class PiKVMClient {
    * full-resolution frame has been analysed for the current resolution.
    */
   private displayArea: DisplayArea | null = null;
+  /** Kinds of multi-port switch to look for, in order */
+  private portBackends: PortBackend[] = [
+    new PiKVMSwitchBackend((method, path) => this.request(method, path)),
+  ];
 
   constructor(config: PiKVMConfig) {
     this.config = {
@@ -765,6 +761,43 @@ export class PiKVMClient {
     params.set('delta_y', Math.round(deltaY).toString());
 
     await this.request('POST', `/hid/events/send_mouse_wheel?${params}`);
+  }
+
+  private async findPorts(): Promise<{ backend: PortBackend; ports: KvmPort[] }> {
+    for (const backend of this.portBackends) {
+      const ports = await backend.list();
+      if (ports) return { backend, ports };
+    }
+    throw new Error('No supported multi-port KVM switch found on this PiKVM');
+  }
+
+  /**
+   * List the ports of the multi-port KVM switch behind the PiKVM
+   */
+  async listPorts(): Promise<{ label: string; ports: KvmPort[] }> {
+    const { backend, ports } = await this.findPorts();
+    return { label: backend.label, ports };
+  }
+
+  /**
+   * Switch to another port, given its id or name. Everything learned about the
+   * screen is dropped, since each port is a different machine.
+   */
+  async switchPort(query: string): Promise<{ from?: KvmPort; to: KvmPort; changed: boolean; warning?: string }> {
+    const { backend, ports } = await this.findPorts();
+    const to = findPort(ports, query);
+    const from = ports.find((p) => p.active);
+    if (to.active) return { from, to, changed: false };
+    try {
+      const { warning } = await backend.select(to);
+      return { from, to, changed: true, warning };
+    } finally {
+      // Also when it fails: the port may have changed anyway
+      this.calibration = null;
+      this.cachedResolution = null;
+      this.screenshotScale = null;
+      this.displayArea = null;
+    }
   }
 
   /**
