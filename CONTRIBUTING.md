@@ -12,7 +12,7 @@ Thanks for your interest. This server gives an MCP client keyboard, mouse and sc
 
 1. Fork the repo and branch from `main` (`fix/short-description` or `feat/short-description`).
 2. Keep PRs to one purpose. Unrelated cleanups go in a separate PR.
-3. Build and test locally (Node.js 20.9 or later):
+3. Build and test locally (Node.js 20.18.1 or later):
 
    ```bash
    npm ci              # install exact dependency versions from package-lock.json
@@ -24,6 +24,8 @@ Thanks for your interest. This server gives an MCP client keyboard, mouse and sc
    `npm run dev` runs the server from source with `tsx watch`. To try it against a PiKVM, copy `.env.example` to `.env` and fill in your own device's details. Never commit `.env`; it's gitignored.
 
    The unit tests cover logic that doesn't need hardware. Add tests in `test/` for new logic like that. Changes to the tools themselves still need testing by hand against a real PiKVM, so say in the PR what you checked.
+
+   GitHub runs the same typecheck, build and tests on every PR, on several Node versions.
 4. If you add or change a tool or skill, keep these in sync:
    - the tool definition in `src/index.ts`, or the prompt in `src/prompts/`
    - the matching guide in `docs/skills/`

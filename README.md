@@ -90,7 +90,7 @@ The session lasts until the server stops or kvmd restarts. To end it sooner, set
 
 ## Usage with Claude Code
 
-> **Requires Node.js 20.9+.** This server uses ES modules, and its image library (sharp) needs Node 20.9 or later. If `node --version` shows an older version, replace `"command": "node"` with the full path to a compatible binary (e.g. `"/usr/local/bin/node"` or your nvm path like `"~/.nvm/versions/node/v22.x.x/bin/node"`). This is common when nvm's default alias points to an older version.
+> **Requires Node.js 20.18.1+.** This server uses ES modules, and its HTTP library (undici) needs Node 20.18.1 or later. If `node --version` shows an older version, replace `"command": "node"` with the full path to a compatible binary (e.g. `"/usr/local/bin/node"` or your nvm path like `"~/.nvm/versions/node/v22.x.x/bin/node"`). This is common when nvm's default alias points to an older version.
 
 Add to your Claude Code MCP settings (`~/.config/claude-code/settings.json` or via the settings UI):
 
