@@ -36,7 +36,11 @@ This is the first IP-KVM tooling — commercial or open source — to implement 
 
 ### See it in action
 
-The video below shows Claude Code using this MCP server to autonomously interact with a Raspberry Pi desktop: taking a screenshot to identify the OS, opening a text editor from the menu, typing text, and closing the application -- all through the PiKVM hardware interface.
+Claude sets up an old Intel NUC through this server, from the BIOS settings to a finished Kubuntu 26.04 desktop, with no keyboard, mouse or monitor plugged into the NUC. The slow parts are sped up; a person moved the USB stick and typed the password.
+
+[![Claude Set Up My Old NUC: BIOS to Kubuntu 26.04](https://img.youtube.com/vi/cjgqEFaOHkc/0.jpg)](https://youtu.be/cjgqEFaOHkc)
+
+The next video shows Claude Code using this MCP server to autonomously interact with a Raspberry Pi desktop: taking a screenshot to identify the OS, opening a text editor from the menu, typing text, and closing the application -- all through the PiKVM hardware interface.
 
 [![Demo Video](https://img.youtube.com/vi/VYE8O1gAs7s/0.jpg)](https://youtu.be/VYE8O1gAs7s)
 
