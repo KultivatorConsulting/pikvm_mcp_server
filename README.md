@@ -55,6 +55,7 @@ This next demonstration shows Claude, connected via the PiKVM MCP server, respon
 - **Text typing** — Type text with proper special character handling via keymaps
 - **Keyboard control** — Send individual keys or key combinations (e.g., Ctrl+Alt+Delete)
 - **Mouse control** — Move, click, and scroll with calibrated coordinate correction
+- **Port switching** — Move between the machines on a PiKVM Switch
 
 ## Installation
 
@@ -146,12 +147,17 @@ Or if using the .env file:
 - **`pikvm_get_calibration`** - Get current calibration state
 - **`pikvm_clear_calibration`** - Reset to uncalibrated mode
 
+### Ports
+For a [PiKVM Switch](https://docs.pikvm.org/switch/) with several machines connected:
+- **`pikvm_list_ports`** - List ports with their names, the active one, and whether video and USB are connected
+- **`pikvm_switch_port`** - Switch to another machine; clears mouse calibration (required: port, an id or exact name)
+
 ### Session
 - **`pikvm_login`** - Log in with a 2FA code from the user, for a PiKVM with two-factor authentication enabled (required: code)
 
 ## Skills (Prompts & Skill Tools)
 
-The server exposes 15 skills that provide structured guidance for agents. Each skill is available via **two discovery paths**:
+The server exposes 16 skills that provide structured guidance for agents. Each skill is available via **two discovery paths**:
 
 - **MCP Prompts** — `prompts/list` / `prompts/get` for clients that support the Prompts capability.
 - **Skill Tools** — `tools/list` / `tools/call` as `skill_*` read-only tools, ensuring visibility in marketplaces (e.g. LobeHub) that index tools only.
@@ -169,6 +175,7 @@ The server exposes 15 skills that provide structured guidance for agents. Each s
 | `click-element` | `skill_click_element` | Clicking with pikvm_mouse_click |
 | `scroll-page` | `skill_scroll_page` | Scrolling with pikvm_mouse_scroll |
 | `auto-calibrate` | `skill_auto_calibrate` | Automatic mouse calibration with pikvm_auto_calibrate |
+| `switch-port` | `skill_switch_port` | Switching machines with pikvm_list_ports and pikvm_switch_port |
 
 ### Workflow Recipes
 

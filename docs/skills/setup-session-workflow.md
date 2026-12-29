@@ -20,6 +20,8 @@ If it fails because the PiKVM rejected the credentials and the PiKVM has two-fac
 
 Call `pikvm_screenshot` to see the current state of the remote machine. This confirms video capture is working and shows you what's on screen.
 
+If the PiKVM has a multi-port KVM switch, call `pikvm_list_ports` to check that the right machine is active.
+
 ### Step 3 — Calibrate Mouse
 
 Run auto-calibration to ensure accurate mouse positioning.

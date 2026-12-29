@@ -17,6 +17,7 @@ Individual tool usage guides:
 | `click-element` | [click-element.md](click-element.md) | Click with pikvm_mouse_click |
 | `scroll-page` | [scroll-page.md](scroll-page.md) | Scroll with pikvm_mouse_scroll |
 | `auto-calibrate` | [auto-calibrate.md](auto-calibrate.md) | Automatic mouse calibration with pikvm_auto_calibrate |
+| `switch-port` | [switch-port.md](switch-port.md) | Switch between machines with pikvm_list_ports and pikvm_switch_port |
 
 ## Workflow Guides
 

@@ -318,6 +318,34 @@ DELETE /api/streamer/snapshot
 
 ---
 
+## PiKVM Switch API
+
+For PiKVM's own multi-port switch. Third-party switches wired to GPIO use `/api/gpio` instead.
+
+### Get Switch State
+
+```
+GET /api/switch
+```
+
+**Returns:** JSON with, in `result`:
+- `model.ports[]` - `id` (as shown in the web UI), `name`, `unit` and `channel` (both 0-based). Empty if no switch is attached
+- `summary.active_port` - 0-based index into `model.ports`, or -1. This is the port asked for; the hardware follows
+- `summary.synced` - `false` while the switch is still applying its port, EDIDs or LED colours
+- `video.links[]`, `usb.links[]` - whether each port has a video / USB connection
+
+### Set Active Port
+
+```
+POST /api/switch/set_active?port=<port>
+```
+
+`port` is either a whole number, the **0-based** index (`1` is the second port), or a decimal `unit.port`, both **1-based** (`1.2` is also the second port). The answer is ok before the switch has happened, and also for a port that doesn't exist.
+
+`POST /api/switch/set_active_prev` and `/set_active_next` step through the ports.
+
+---
+
 ## System Info API
 
 ### Get System Info
