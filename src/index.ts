@@ -290,7 +290,7 @@ const tools: Tool[] = [
         },
         deltaY: {
           type: 'number',
-          description: 'Vertical scroll amount (negative = up, positive = down)',
+          description: 'Vertical scroll amount in wheel notches (positive = up, negative = down; reversed on macOS with natural scrolling)',
         },
       },
       required: ['deltaY'],
