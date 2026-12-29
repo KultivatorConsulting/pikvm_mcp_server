@@ -678,7 +678,9 @@ export class PiKVMClient {
    * Send a keyboard shortcut (multiple keys pressed together)
    */
   async sendShortcut(keys: string[]): Promise<void> {
-    await this.request('POST', '/hid/events/send_shortcut', keys);
+    // kvmd reads the keys from the query string and ignores a body
+    const params = new URLSearchParams({ keys: keys.join(',') });
+    await this.request('POST', `/hid/events/send_shortcut?${params}`);
   }
 
   /**
