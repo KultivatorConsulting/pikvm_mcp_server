@@ -176,15 +176,13 @@ POST /api/hid/events/send_shortcut
 ```
 
 **Parameters:**
-- `keys` - Array of key codes to press simultaneously
+- `keys` (query) - Comma-separated key codes to press simultaneously
 
 **Example:**
 ```bash
 curl -k -u admin:admin \
   -X POST \
-  -H "Content-Type: application/json" \
-  -d '["ControlLeft", "AltLeft", "Delete"]' \
-  https://<pikvm-ip>/api/hid/events/send_shortcut
+  "https://<pikvm-ip>/api/hid/events/send_shortcut?keys=ControlLeft,AltLeft,Delete"
 ```
 
 ---
