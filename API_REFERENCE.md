@@ -255,8 +255,8 @@ POST /api/hid/events/send_mouse_wheel
 ```
 
 **Parameters:**
-- `delta_x` - Horizontal scroll
-- `delta_y` - Vertical scroll (negative = up, positive = down)
+- `delta_x` - Horizontal scroll (negative = left, positive = right)
+- `delta_y` - Vertical scroll (positive = up, negative = down)
 
 ---
 
